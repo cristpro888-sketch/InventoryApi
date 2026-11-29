@@ -42,13 +42,14 @@ body {
     margin-bottom: 1.5rem;
 }
 
-input {
+input, select {
     width: 100%;
     padding: 0.7rem;
     margin-bottom: 1rem;
     border: 1px solid #d1d5db;
     border-radius: 6px;
     font-size: 0.95rem;
+    background-color: #ffffff;
 }
 
 input:focus {

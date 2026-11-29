@@ -25,6 +25,7 @@ builder.Services.AddCors(options =>
 // Register Custom Application Services (Dependency Injection)
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IMovementService, MovementService>();
 
 // Configure Entity Framework Core with SQL Server
 builder.Services.AddDbContext<InventoryDbContext>(options =>

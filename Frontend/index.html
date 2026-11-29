@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
     <!-- PANTALLA DE LOGIN / REGISTRO -->
     <div id="auth-section" class="container auth-box">
         <h1>Inventory System</h1>
@@ -24,10 +23,10 @@
         <p id="auth-message" class="message"></p>
     </div>
 
-<!-- PANEL PRINCIPAL DE INVENTARIO (Oculto hasta iniciar sesión) -->
+    <!-- PANEL PRINCIPAL DE INVENTARIO -->
     <div id="dashboard-section" class="container hidden">
         <header class="top-bar">
-            <h1> Gestión de Inventario</h1>
+            <h1>Gestión de Inventario</h1>
             <button id="btn-logout" class="btn-danger">Cerrar Sesión</button>
         </header>
 
@@ -39,7 +38,7 @@
                 <input type="text" id="prod-name" placeholder="Nombre del producto" required>
                 <input type="text" id="prod-desc" placeholder="Descripción" required>
                 <input type="number" id="prod-price" step="0.01" placeholder="Precio (S/.)" required>
-                <input type="number" id="prod-stock" placeholder="Stock" required>
+                <input type="number" id="prod-stock" placeholder="Stock inicial" required>
                 <div class="form-actions">
                     <button type="submit" id="btn-save" class="btn-primary">Guardar Producto</button>
                     <button type="button" id="btn-cancel-edit" class="btn-secondary hidden">Cancelar</button>
@@ -61,9 +60,45 @@
                         <th>Acciones</th>
                     </tr>
                 </thead>
-                <tbody id="products-table-body">
-                    <!-- Aquí se cargarán los productos dinámicamente -->
-                </tbody>
+                <tbody id="products-table-body"></tbody>
+            </table>
+        </section>
+
+        <!-- Formulario de Movimientos (Kardex) -->
+        <section class="card">
+            <h2>Registrar Movimiento de Stock (Entradas / Salidas)</h2>
+            <form id="movement-form" class="grid-form">
+                <select id="mov-product" required>
+                    <option value="">Selecciona un producto...</option>
+                </select>
+                <select id="mov-type" required>
+                    <option value="IN">Entrada de Mercadería (IN)</option>
+                    <option value="OUT">Salida / Venta (OUT)</option>
+                </select>
+                <input type="number" id="mov-quantity" min="1" placeholder="Cantidad" required>
+                <input type="text" id="mov-reason" placeholder="Motivo (ej. Compra proveedor, Venta)" required>
+                <div class="form-actions">
+                    <button type="submit" class="btn-primary">Registrar Movimiento</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Historial de Auditoría (Kardex) -->
+        <section class="card">
+            <h2>Historial de Movimientos (Kardex)</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Fecha</th>
+                        <th>Producto</th>
+                        <th>Tipo</th>
+                        <th>Cantidad</th>
+                        <th>Motivo</th>
+                        <th>Responsable</th>
+                    </tr>
+                </thead>
+                <tbody id="movements-table-body"></tbody>
             </table>
         </section>
     </div>
