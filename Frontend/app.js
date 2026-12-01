@@ -1,29 +1,72 @@
 const API_URL = "http://localhost:5176/api";
 
-// Elementos del DOM
+// Estado en memoria para filtrado rápido
+let allProducts = [];
+
+// Elementos principales
 const authSection = document.getElementById("auth-section");
 const dashboardSection = document.getElementById("dashboard-section");
 const authForm = document.getElementById("auth-form");
 const btnRegister = document.getElementById("btn-register");
 const btnLogout = document.getElementById("btn-logout");
 const authMessage = document.getElementById("auth-message");
+const currentUserLabel = document.getElementById("current-user-label");
 
+// Formularios y tablas
 const productForm = document.getElementById("product-form");
 const formTitle = document.getElementById("form-title");
 const btnCancelEdit = document.getElementById("btn-cancel-edit");
+const searchProductInput = document.getElementById("search-product");
 const productsTableBody = document.getElementById("products-table-body");
+const lowStockTableBody = document.getElementById("low-stock-table-body");
 
 const movementForm = document.getElementById("movement-form");
 const movProductSelect = document.getElementById("mov-product");
 const movementsTableBody = document.getElementById("movements-table-body");
 
-// Verificar si ya existe un token guardado al cargar la página
+// Inicialización
 document.addEventListener("DOMContentLoaded", () => {
+    setupNavigation();
     const token = localStorage.getItem("jwt_token");
     if (token) {
         showDashboard();
     }
 });
+
+// Sistema de notificaciones flotantes (Toast)
+function showToast(message, type = "success") {
+    const container = document.getElementById("toast-container");
+    const toast = document.createElement("div");
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.remove();
+    }, 3500);
+}
+
+// Navegación entre vistas del menú lateral
+function setupNavigation() {
+    const navButtons = document.querySelectorAll(".nav-item");
+    const views = document.querySelectorAll(".view-section");
+
+    navButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            navButtons.forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+
+            const targetView = btn.getAttribute("data-view");
+            views.forEach((view) => {
+                if (view.id === targetView) {
+                    view.classList.remove("hidden");
+                } else {
+                    view.classList.add("hidden");
+                }
+            });
+        });
+    });
+}
 
 // Iniciar Sesión
 authForm.addEventListener("submit", async (e) => {
@@ -41,15 +84,19 @@ authForm.addEventListener("submit", async (e) => {
         const data = await response.json();
 
         if (!response.ok) {
-            showMessage(data.message || "Credenciales incorrectas.", "red");
+            authMessage.textContent = data.message || "Credenciales incorrectas.";
+            authMessage.style.color = "#dc2626";
             return;
         }
 
         localStorage.setItem("jwt_token", data.token);
+        localStorage.setItem("active_user", username);
         authForm.reset();
         showDashboard();
+        showToast(`Bienvenido, ${username}`);
     } catch (error) {
-        showMessage("Error de conexión con el servidor.", "red");
+        authMessage.textContent = "Error de conexión con el servidor.";
+        authMessage.style.color = "#dc2626";
     }
 });
 
@@ -59,7 +106,8 @@ btnRegister.addEventListener("click", async () => {
     const password = document.getElementById("password").value.trim();
 
     if (username.length < 4 || password.length < 6) {
-        showMessage("Usuario mín. 4 caracteres y contraseña mín. 6.", "red");
+        authMessage.textContent = "Usuario mín. 4 caracteres y contraseña mín. 6.";
+        authMessage.style.color = "#dc2626";
         return;
     }
 
@@ -73,19 +121,23 @@ btnRegister.addEventListener("click", async () => {
         const data = await response.json();
 
         if (!response.ok) {
-            showMessage(data.message || "Error al registrar usuario.", "red");
+            authMessage.textContent = data.message || "Error al registrar usuario.";
+            authMessage.style.color = "#dc2626";
             return;
         }
 
-        showMessage("Usuario registrado. Ahora puedes iniciar sesión.", "green");
+        authMessage.textContent = "Cuenta creada. Ya puedes iniciar sesión.";
+        authMessage.style.color = "#16a34a";
     } catch (error) {
-        showMessage("Error de conexión con el servidor.", "red");
+        authMessage.textContent = "Error de conexión con el servidor.";
+        authMessage.style.color = "#dc2626";
     }
 });
 
 // Cerrar Sesión
 btnLogout.addEventListener("click", () => {
     localStorage.removeItem("jwt_token");
+    localStorage.removeItem("active_user");
     dashboardSection.classList.add("hidden");
     authSection.classList.remove("hidden");
     authMessage.textContent = "";
@@ -95,11 +147,13 @@ btnLogout.addEventListener("click", () => {
 function showDashboard() {
     authSection.classList.add("hidden");
     dashboardSection.classList.remove("hidden");
+    const savedUser = localStorage.getItem("active_user") || "Usuario activo";
+    currentUserLabel.textContent = `Sesión: ${savedUser}`;
     loadProducts();
     loadMovements();
 }
 
-// Obtener Productos (GET)
+// Cargar Productos desde el Backend
 async function loadProducts() {
     const token = localStorage.getItem("jwt_token");
 
@@ -113,26 +167,70 @@ async function loadProducts() {
             return;
         }
 
-        const products = await response.json();
-        renderProducts(products);
-        populateProductSelect(products);
+        allProducts = await response.json();
+        renderProducts(allProducts);
+        populateProductSelect(allProducts);
+        updateOverviewMetrics(allProducts);
     } catch (error) {
-        console.error("Error cargando productos:", error);
+        showToast("Error al obtener productos", "error");
     }
 }
 
-// Dibujar filas de productos
+// Actualizar Tarjetas KPI y Tabla de Stock Crítico
+function updateOverviewMetrics(products) {
+    const totalProducts = products.length;
+    const totalUnits = products.reduce((sum, p) => sum + p.stock, 0);
+    const totalValue = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
+    const lowStockProducts = products.filter((p) => p.stock < 10);
+
+    document.getElementById("kpi-total-products").textContent = totalProducts;
+    document.getElementById("kpi-total-units").textContent = totalUnits;
+    document.getElementById("kpi-total-value").textContent = `S/. ${totalValue.toFixed(2)}`;
+    document.getElementById("kpi-low-stock").textContent = lowStockProducts.length;
+
+    lowStockTableBody.innerHTML = "";
+    if (lowStockProducts.length === 0) {
+        lowStockTableBody.innerHTML = `<tr><td colspan="3">Todo el inventario cuenta con stock óptimo.</td></tr>`;
+        return;
+    }
+
+    lowStockProducts.forEach((p) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${p.name}</td>
+            <td><strong>${p.stock} und.</strong></td>
+            <td><span class="badge-danger">Reposición urgente</span></td>
+        `;
+        lowStockTableBody.appendChild(row);
+    });
+}
+
+// Filtro de búsqueda en vivo
+searchProductInput.addEventListener("input", (e) => {
+    const term = e.target.value.toLowerCase();
+    const filtered = allProducts.filter((p) =>
+        p.name.toLowerCase().includes(term) ||
+        p.description.toLowerCase().includes(term)
+    );
+    renderProducts(filtered);
+});
+
+// Dibujar Tabla de Productos
 function renderProducts(products) {
     productsTableBody.innerHTML = "";
 
     products.forEach((p) => {
+        const stockBadge = p.stock < 10
+            ? `<span class="badge-danger">${p.stock}</span>`
+            : `<span class="badge-ok">${p.stock}</span>`;
+
         const row = document.createElement("tr");
         row.innerHTML = `
             <td>${p.id}</td>
             <td>${p.name}</td>
             <td>${p.description}</td>
             <td>S/. ${Number(p.price).toFixed(2)}</td>
-            <td><strong>${p.stock}</strong></td>
+            <td>${stockBadge}</td>
             <td>
                 <button class="btn-edit" onclick="editProduct(${p.id}, '${p.name}', '${p.description}', ${p.price}, ${p.stock})">Editar</button>
                 <button class="btn-delete" onclick="deleteProduct(${p.id})">Eliminar</button>
@@ -142,7 +240,7 @@ function renderProducts(products) {
     });
 }
 
-// Llenar el desplegable de productos en el formulario de Kardex
+// Llenar selector de productos en Kardex
 function populateProductSelect(products) {
     movProductSelect.innerHTML = '<option value="">Selecciona un producto...</option>';
     products.forEach((p) => {
@@ -153,7 +251,7 @@ function populateProductSelect(products) {
     });
 }
 
-// Crear o Actualizar Producto (POST / PUT)
+// Guardar o Editar Producto
 productForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const token = localStorage.getItem("jwt_token");
@@ -180,17 +278,17 @@ productForm.addEventListener("submit", async (e) => {
         });
 
         if (response.ok) {
+            showToast(id ? "Producto actualizado correctamente" : "Producto registrado en inventario");
             resetProductForm();
             loadProducts();
         } else {
-            alert("Verifica los datos ingresados (precio y stock deben ser positivos).");
+            showToast("Verifica los datos ingresados (precio y stock positivos)", "error");
         }
     } catch (error) {
-        console.error("Error guardando producto:", error);
+        showToast("Error de conexión al guardar", "error");
     }
 });
 
-// Preparar formulario para edición
 window.editProduct = (id, name, description, price, stock) => {
     document.getElementById("product-id").value = id;
     document.getElementById("prod-name").value = name;
@@ -207,13 +305,13 @@ btnCancelEdit.addEventListener("click", resetProductForm);
 function resetProductForm() {
     productForm.reset();
     document.getElementById("product-id").value = "";
-    formTitle.textContent = "Agregar Nuevo Producto";
+    formTitle.textContent = "Registrar Nuevo Producto";
     btnCancelEdit.classList.add("hidden");
 }
 
-// Eliminar Producto (DELETE)
+// Eliminar Producto
 window.deleteProduct = async (id) => {
-    if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
+    if (!confirm("¿Confirmas la eliminación permanente de este producto?")) return;
 
     const token = localStorage.getItem("jwt_token");
 
@@ -224,15 +322,16 @@ window.deleteProduct = async (id) => {
         });
 
         if (response.ok) {
+            showToast("Producto eliminado");
             loadProducts();
             loadMovements();
         }
     } catch (error) {
-        console.error("Error eliminando producto:", error);
+        showToast("No se pudo eliminar el producto", "error");
     }
 };
 
-// Registrar Movimiento de Stock (Kardex - POST)
+// Registrar Movimiento Kardex
 movementForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const token = localStorage.getItem("jwt_token");
@@ -257,19 +356,20 @@ movementForm.addEventListener("submit", async (e) => {
         const data = await response.json();
 
         if (!response.ok) {
-            alert(data.message || "Error al registrar el movimiento.");
+            showToast(data.message || "Error al registrar movimiento", "error");
             return;
         }
 
+        showToast(data.message);
         movementForm.reset();
         loadProducts();
         loadMovements();
     } catch (error) {
-        console.error("Error registrando movimiento:", error);
+        showToast("Error de conexión con el servidor", "error");
     }
 });
 
-// Obtener Historial de Movimientos (GET)
+// Cargar Historial de Movimientos
 async function loadMovements() {
     const token = localStorage.getItem("jwt_token");
 
@@ -287,7 +387,6 @@ async function loadMovements() {
     }
 }
 
-// Dibujar filas del historial Kardex
 function renderMovements(movements) {
     movementsTableBody.innerHTML = "";
 
@@ -308,9 +407,4 @@ function renderMovements(movements) {
         `;
         movementsTableBody.appendChild(row);
     });
-}
-
-function showMessage(text, color) {
-    authMessage.textContent = text;
-    authMessage.style.color = color;
 }
